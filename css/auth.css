@@ -1,0 +1,3 @@
+.authwrap{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:1.2rem;background:radial-gradient(900px 400px at 50% -10%,var(--soft),transparent)}
+.auth{width:100%;max-width:420px;padding:2rem}.auth h1{display:flex;align-items:center;gap:.5rem;margin-bottom:.2rem}.auth .btn[type=submit],.auth>.btn,.auth form>.btn{width:100%;margin-top:.6rem}
+.auth p a{font-weight:500}.auth .alt{text-align:center;margin-top:1rem;font-size:.9rem}
