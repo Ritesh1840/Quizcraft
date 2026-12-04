@@ -1,0 +1,11 @@
+{
+  "indexes": [
+    {"collectionGroup":"quizzes","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+    {"collectionGroup":"quizzes","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"attemptCount","order":"DESCENDING"}]},
+    {"collectionGroup":"quizzes","queryScope":"COLLECTION","fields":[{"fieldPath":"creatorUid","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+    {"collectionGroup":"results","queryScope":"COLLECTION","fields":[{"fieldPath":"quizId","order":"ASCENDING"},{"fieldPath":"obtainedMarks","order":"DESCENDING"},{"fieldPath":"timeTakenSec","order":"ASCENDING"},{"fieldPath":"submittedAt","order":"ASCENDING"}]},
+    {"collectionGroup":"results","queryScope":"COLLECTION","fields":[{"fieldPath":"uid","order":"ASCENDING"},{"fieldPath":"submittedAt","order":"DESCENDING"}]},
+    {"collectionGroup":"results","queryScope":"COLLECTION","fields":[{"fieldPath":"creatorUid","order":"ASCENDING"},{"fieldPath":"submittedAt","order":"DESCENDING"}]}
+  ],
+  "fieldOverrides": []
+}

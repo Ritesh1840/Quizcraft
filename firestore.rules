@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function quizDoc(quizId) { return get(/databases/$(db)/documents/quizzes/$(quizId)).data; }
+    function quizOwner(quizId) { return signedIn() && quizDoc(quizId).creatorUid == request.auth.uid; }
+    function submitted(attemptId) {
+      return exists(/databases/$(db)/documents/attempts/$(attemptId))
+        && get(/databases/$(db)/documents/attempts/$(attemptId)).data.status == 'submitted';
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && request.resource.data.uid == uid;
+      allow update: if isOwner(uid) && request.resource.data.uid == resource.data.uid;
+    }
+
+    match /quizzes/{quizId} {
+      allow read: if signedIn() && (resource.data.status == 'published' || resource.data.creatorUid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.creatorUid == request.auth.uid && request.resource.data.status == 'draft';
+      allow update: if isOwner(resource.data.creatorUid) && request.resource.data.creatorUid == resource.data.creatorUid;
+      // participants may only bump the attempt counter by 1
+      allow update: if signedIn() && resource.data.status == 'published'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attemptCount'])
+        && request.resource.data.attemptCount == resource.data.attemptCount + 1;
+      allow delete: if isOwner(resource.data.creatorUid);
+
+      match /questions/{qid} {
+        allow read: if signedIn() && (quizDoc(quizId).status == 'published' || quizOwner(quizId));
+        allow write: if quizOwner(quizId) && !('correctIndex' in request.resource.data) && !('explanation' in request.resource.data);
+        allow delete: if quizOwner(quizId);
+      }
+      // Answer keys: creator always; participants ONLY after their attempt is submitted
+      match /answerKeys/{qid} {
+        allow read: if quizOwner(quizId) || (signedIn() && submitted(request.auth.uid + '_' + quizId));
+        allow write: if quizOwner(quizId);
+      }
+    }
+
+    // One attempt per user per quiz: document id = uid_quizId
+    match /attempts/{attemptId} {
+      // get: id is uid_quizId, so ownership can be checked even when the doc doesn't exist yet
+      allow get: if signedIn() && attemptId.matches(request.auth.uid + '_.*');
+      // list/queries: filter by where('uid','==',uid)
+      allow list: if isOwner(resource.data.uid);
+      allow create: if signedIn()
+        && attemptId == request.auth.uid + '_' + request.resource.data.quizId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'in_progress'
+        && request.resource.data.startedAt == request.time
+        && quizDoc(request.resource.data.quizId).status == 'published'
+        && quizDoc(request.resource.data.quizId).creatorUid != request.auth.uid
+        && request.resource.data.expiresAt <= request.time + duration.value(quizDoc(request.resource.data.quizId).timeLimitMinutes, 'm') + duration.value(5, 'm');
+      allow update: if isOwner(resource.data.uid) && resource.data.status == 'in_progress' && (
+          // autosave while time remains
+          (request.time < resource.data.expiresAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'flagged', 'lastSavedAt']))
+          // submit; after expiry the saved answers may not change
+          || (request.resource.data.status == 'submitted'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'flagged', 'status', 'submittedAt', 'autoSubmitted', 'lastSavedAt'])
+            && request.resource.data.submittedAt == request.time
+            && (request.time < resource.data.expiresAt + duration.value(30, 's') || request.resource.data.answers == resource.data.answers)));
+      allow delete: if false;
+    }
+
+    match /results/{resultId} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || resource.data.creatorUid == request.auth.uid);
+      allow create: if signedIn()
+        && resultId == request.auth.uid + '_' + request.resource.data.quizId
+        && request.resource.data.uid == request.auth.uid
+        && submitted(resultId)
+        && request.resource.data.creatorUid == quizDoc(request.resource.data.quizId).creatorUid
+        && request.resource.data.obtainedMarks <= request.resource.data.totalMarks;
+      allow update, delete: if false;
+    }
+
+    match /notifications/{id} {
+      allow read: if isOwner(resource.data.uid);
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['uid', 'message', 'read', 'createdAt'])
+        && request.resource.data.read == false && request.resource.data.message.size() < 200;
+      allow update: if isOwner(resource.data.uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+    }
+  }
+}
